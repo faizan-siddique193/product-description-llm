@@ -1,0 +1,26 @@
+
+# Python
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Virtual environments
+venv/
+.venv/
+
+# Secrets
+.env
+.env.*
+*.pem
+
+# Large datasets
+data/raw/*
+data/processed/*
+
+# Model checkpoints
+outputs/*
+checkpoints/
+
+# Logs
+logs/
+wandb/
