@@ -1,0 +1,63 @@
+{
+  "citation": "",
+  "description": "",
+  "features": {
+    "parent_asin": {
+      "dtype": "large_string",
+      "_type": "Value"
+    },
+    "title": {
+      "dtype": "large_string",
+      "_type": "Value"
+    },
+    "features": {
+      "feature": {
+        "dtype": "string",
+        "_type": "Value"
+      },
+      "_type": "List"
+    },
+    "description": {
+      "dtype": "large_string",
+      "_type": "Value"
+    },
+    "brand": {
+      "dtype": "large_string",
+      "_type": "Value"
+    },
+    "part_number": {
+      "dtype": "large_string",
+      "_type": "Value"
+    },
+    "product_type": {
+      "dtype": "large_string",
+      "_type": "Value"
+    },
+    "material": {
+      "dtype": "large_string",
+      "_type": "Value"
+    },
+    "color": {
+      "dtype": "large_string",
+      "_type": "Value"
+    },
+    "n_words": {
+      "dtype": "float64",
+      "_type": "Value"
+    },
+    "word_ground": {
+      "dtype": "float64",
+      "_type": "Value"
+    },
+    "num_ground": {
+      "dtype": "float64",
+      "_type": "Value"
+    },
+    "copy_ratio": {
+      "dtype": "float64",
+      "_type": "Value"
+    }
+  },
+  "homepage": "",
+  "license": ""
+}
