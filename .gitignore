@@ -25,3 +25,8 @@ checkpoints/
 # Logs
 logs/
 wandb/
+
+# Frontend & tests
+frontend/node_modules/
+frontend/dist/
+.pytest_cache/
