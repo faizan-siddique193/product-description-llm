@@ -39,5 +39,7 @@ export interface HistoryItem {
   title: string;
   temperature: number;
   description: string;
+  promptUsed: string;
   metrics: GroundingMetrics;
+  formSnapshot: GenerateRequest;
 }
