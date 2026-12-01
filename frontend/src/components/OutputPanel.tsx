@@ -7,55 +7,86 @@ import {
   Copy,
   Download,
   Eye,
+  GitCompare,
+  Pencil,
+  RotateCcw,
   ScanSearch,
   ShoppingBag,
 } from "lucide-react";
 import type { GenerateRequest, GroundingMetrics } from "../types";
-import { analyzeGeneratedTokens } from "../utils/groundingHighlight";
+import {
+  analyzeGeneratedTokens,
+  computeWordDiff,
+  type HighlightToken,
+} from "../utils/groundingHighlight";
 import { MetricBar } from "./MetricBar";
 
-type ViewMode = "clean" | "xray" | "listing";
+type ViewMode = "clean" | "xray" | "diff" | "listing";
 
 interface OutputPanelProps {
   form: GenerateRequest;
   generated: string;
+  editedText: string | null;
+  diffBaseline: string;
+  diffBaselineLabel: string;
   loading: boolean;
   metrics: GroundingMetrics | null;
   promptUsed: string;
+  onEditText: (text: string | null) => void;
 }
 
 export function OutputPanel({
   form,
   generated,
+  editedText,
+  diffBaseline,
+  diffBaselineLabel,
   loading,
   metrics,
   promptUsed,
+  onEditText,
 }: OutputPanelProps) {
   const [viewMode, setViewMode] = useState<ViewMode>("clean");
+  const [isEditing, setIsEditing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [drawerTab, setDrawerTab] = useState<"none" | "prompt" | "curl">("none");
+  const [activeToken, setActiveToken] = useState<HighlightToken | null>(null);
+
+  const activeText = editedText ?? generated;
+  const isModified = editedText !== null && editedText !== generated;
 
   const tokens = useMemo(
-    () => (generated ? analyzeGeneratedTokens(generated, form) : []),
-    [generated, form]
+    () => (activeText ? analyzeGeneratedTokens(activeText, form) : []),
+    [activeText, form]
+  );
+
+  const diffChunks = useMemo(
+    () => (activeText && diffBaseline.trim() ? computeWordDiff(diffBaseline, activeText) : []),
+    [diffBaseline, activeText]
   );
 
   const liveWordCount = useMemo(
-    () => (generated.trim() ? generated.trim().split(/\s+/).length : 0),
-    [generated]
+    () => (activeText.trim() ? activeText.trim().split(/\s+/).length : 0),
+    [activeText]
   );
 
   const handleCopy = async () => {
-    if (!generated) return;
-    await navigator.clipboard.writeText(generated);
+    if (!activeText) return;
+    await navigator.clipboard.writeText(activeText);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   };
 
   const handleDownloadJson = () => {
-    if (!generated) return;
+    if (!activeText) return;
     const blob = new Blob(
-      [JSON.stringify({ input: form, description: generated, metrics }, null, 2)],
+      [
+        JSON.stringify(
+          { input: form, description: activeText, human_edited: isModified, metrics },
+          null,
+          2
+        ),
+      ],
       { type: "application/json" }
     );
     const url = URL.createObjectURL(blob);
@@ -76,10 +107,11 @@ export function OutputPanel({
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 text-xs dark:bg-slate-800">
+        <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1 text-xs dark:bg-slate-800">
           {[
             { id: "clean" as const, label: "Clean Copy", icon: Eye },
             { id: "xray" as const, label: "Grounding X-Ray", icon: ScanSearch },
+            { id: "diff" as const, label: "Smart Diff", icon: GitCompare },
             { id: "listing" as const, label: "Listing Preview", icon: ShoppingBag },
           ].map(({ id, label, icon: Icon }) => (
             <button
@@ -98,15 +130,17 @@ export function OutputPanel({
         </div>
 
         <div className="flex items-center gap-1.5">
-          {generated && (
+          {activeText && (
             <span className="rounded-md bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-              {metrics ? `${metrics.n_words} words · ${metrics.latency_ms} ms` : `${liveWordCount} words`}
+              {metrics && !isModified
+                ? `${metrics.n_words}w · ${metrics.latency_ms} ms`
+                : `${liveWordCount}w`}
             </span>
           )}
           <button
             type="button"
             onClick={handleCopy}
-            disabled={!generated}
+            disabled={!activeText}
             className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             {copied ? (
@@ -122,7 +156,7 @@ export function OutputPanel({
           <button
             type="button"
             onClick={handleDownloadJson}
-            disabled={!generated}
+            disabled={!activeText}
             title="Export JSON"
             className="inline-flex cursor-pointer items-center rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
           >
@@ -131,30 +165,72 @@ export function OutputPanel({
         </div>
       </div>
 
-      {/* Main Content View */}
-      <div className="mt-3 min-h-40 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-sm leading-relaxed dark:border-slate-800 dark:bg-slate-950/60">
-        {!generated ? (
-          <div className="flex h-32 items-center justify-center text-center text-xs text-slate-400">
-            Select a test preset above or enter product specs and press{" "}
+      {/* Main Output Canvas */}
+      <div className="mt-3 min-h-44 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-sm leading-relaxed dark:border-slate-800 dark:bg-slate-950/60">
+        {!activeText ? (
+          <div className="flex h-36 items-center justify-center text-center text-xs text-slate-400">
+            Select a sample SKU on the left or enter specs and click{" "}
             <strong className="mx-1 text-slate-600 dark:text-slate-300">Generate Description</strong>.
           </div>
         ) : viewMode === "clean" ? (
-          <p className="text-slate-800 dark:text-slate-100">
-            {generated}
-            {loading && (
-              <span className="ml-1 inline-block h-4 w-1.5 animate-pulse bg-indigo-500 align-middle" />
+          <div>
+            <div className="mb-2 flex items-center justify-between text-[11px]">
+              <span className="text-slate-400">
+                {isModified ? "Human-edited draft (groundedness X-Ray updates live)" : "AI-generated copy"}
+              </span>
+              {!loading && (
+                <div className="flex items-center gap-2">
+                  {isModified && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onEditText(null);
+                        setIsEditing(false);
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1 font-medium text-amber-600 hover:underline dark:text-amber-400"
+                    >
+                      <RotateCcw className="h-3 w-3" /> Revert to AI
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setIsEditing((e) => !e)}
+                    className="inline-flex cursor-pointer items-center gap-1 font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                  >
+                    <Pencil className="h-3 w-3" /> {isEditing ? "Done editing" : "Edit inline"}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {isEditing ? (
+              <textarea
+                rows={5}
+                value={activeText}
+                onChange={(e) => onEditText(e.target.value)}
+                className="w-full rounded-lg border border-indigo-300 bg-white p-3 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-indigo-700 dark:bg-slate-900 dark:text-slate-100"
+              />
+            ) : (
+              <p className="text-slate-800 dark:text-slate-100">
+                {activeText}
+                {loading && (
+                  <span className="ml-1 inline-block h-4 w-1.5 animate-pulse bg-indigo-500 align-middle" />
+                )}
+              </p>
             )}
-          </p>
+          </div>
         ) : viewMode === "xray" ? (
           <div>
             <p className="leading-7 text-slate-800 dark:text-slate-100">
               {tokens.map((tok, i) => {
+                const interactive = tok.status !== "stopword";
                 if (tok.status === "grounded-number") {
                   return (
                     <span
                       key={i}
-                      title="Grounded number / part code"
-                      className="rounded bg-emerald-100 px-1 py-0.5 font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                      onMouseEnter={() => setActiveToken(tok)}
+                      onClick={() => setActiveToken(tok)}
+                      className="cursor-help rounded bg-emerald-100 px-1 py-0.5 font-semibold text-emerald-800 ring-emerald-400 hover:ring-1 dark:bg-emerald-950 dark:text-emerald-300"
                     >
                       {tok.text}
                     </span>
@@ -164,8 +240,9 @@ export function OutputPanel({
                   return (
                     <span
                       key={i}
-                      title="Grounded in input attributes"
-                      className="rounded bg-indigo-50 px-0.5 text-indigo-900 dark:bg-indigo-950/60 dark:text-indigo-200"
+                      onMouseEnter={() => setActiveToken(tok)}
+                      onClick={() => setActiveToken(tok)}
+                      className="cursor-help rounded bg-indigo-50 px-0.5 text-indigo-900 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-200"
                     >
                       {tok.text}
                     </span>
@@ -175,8 +252,9 @@ export function OutputPanel({
                   return (
                     <span
                       key={i}
-                      title="Warning: number not found in inputs"
-                      className="rounded bg-rose-100 px-1 py-0.5 font-semibold text-rose-800 underline decoration-wavy dark:bg-rose-950 dark:text-rose-300"
+                      onMouseEnter={() => setActiveToken(tok)}
+                      onClick={() => setActiveToken(tok)}
+                      className="cursor-help rounded bg-rose-100 px-1 py-0.5 font-semibold text-rose-800 underline decoration-wavy dark:bg-rose-950 dark:text-rose-300"
                     >
                       {tok.text}
                     </span>
@@ -186,30 +264,96 @@ export function OutputPanel({
                   return (
                     <span
                       key={i}
-                      title="Connecting / novel word"
-                      className="rounded bg-amber-50 px-0.5 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+                      onMouseEnter={() => setActiveToken(tok)}
+                      onClick={() => setActiveToken(tok)}
+                      className="cursor-help rounded bg-amber-50 px-0.5 text-amber-900 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-200"
                     >
                       {tok.text}
                     </span>
                   );
                 }
-                return <span key={i}>{tok.text}</span>;
+                return (
+                  <span key={i} className={interactive ? "cursor-help" : ""}>
+                    {tok.text}
+                  </span>
+                );
               })}
             </p>
-            <div className="mt-3 flex flex-wrap gap-3 border-t border-slate-200 pt-2.5 text-[11px] text-slate-500 dark:border-slate-800">
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded bg-emerald-400" /> Grounded Number/Code
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded bg-indigo-300" /> Grounded Term
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded bg-amber-300" /> Novel Phrasing
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded bg-rose-400" /> Ungrounded Number
+
+            {/* Interactive Provenance Bar */}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2.5 text-[11px] dark:border-slate-800">
+              <div className="flex flex-wrap gap-3 text-slate-500 dark:text-slate-400">
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2.5 w-2.5 rounded bg-emerald-400" /> Number/Code
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2.5 w-2.5 rounded bg-indigo-300" /> Grounded Term
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2.5 w-2.5 rounded bg-amber-300" /> Novel Phrasing
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2.5 w-2.5 rounded bg-rose-400" /> Ungrounded Number
+                </span>
+              </div>
+              <span className="rounded bg-white px-2 py-0.5 font-medium text-slate-700 shadow-2xs dark:bg-slate-900 dark:text-slate-200">
+                {activeToken
+                  ? `"${activeToken.text.trim()}" → ${activeToken.source}`
+                  : "Hover any highlighted term to inspect provenance"}
               </span>
             </div>
+          </div>
+        ) : viewMode === "diff" ? (
+          <div>
+            {!diffBaseline.trim() ? (
+              <p className="py-6 text-center text-xs text-slate-400">
+                Click <strong>Diff</strong> on a past session run on the left, or paste an{" "}
+                <strong>Existing Copy</strong> in the form to see word-level changes.
+              </p>
+            ) : (
+              <div>
+                <div className="mb-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                  <span>Comparing against: {diffBaselineLabel}</span>
+                  <span>
+                    <span className="rounded bg-rose-100 px-1 text-rose-700 line-through dark:bg-rose-950 dark:text-rose-300">
+                      removed
+                    </span>{" "}
+                    <span className="rounded bg-emerald-100 px-1 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                      added
+                    </span>
+                  </span>
+                </div>
+                <p className="leading-7 text-slate-800 dark:text-slate-100">
+                  {diffChunks.map((c, idx) => {
+                    if (c.kind === "added") {
+                      return (
+                        <span
+                          key={idx}
+                          className="mr-1 rounded bg-emerald-100 px-1 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                        >
+                          {c.text}
+                        </span>
+                      );
+                    }
+                    if (c.kind === "removed") {
+                      return (
+                        <span
+                          key={idx}
+                          className="mr-1 rounded bg-rose-100 px-1 text-rose-700 line-through dark:bg-rose-950 dark:text-rose-300"
+                        >
+                          {c.text}
+                        </span>
+                      );
+                    }
+                    return (
+                      <span key={idx} className="mr-1">
+                        {c.text}
+                      </span>
+                    );
+                  })}
+                </p>
+              </div>
+            )}
           </div>
         ) : (
           /* E-Commerce Listing Preview */
@@ -231,7 +375,7 @@ export function OutputPanel({
               {form.title}
             </h3>
             <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">
-              {generated}
+              {activeText}
             </p>
             <div className="border-t border-slate-100 pt-2 dark:border-slate-800">
               <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -295,7 +439,7 @@ export function OutputPanel({
         </div>
       )}
 
-      {/* Developer Drawer: Prompt & API cURL */}
+      {/* Developer Drawer */}
       <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
         {promptUsed && (
           <button

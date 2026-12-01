@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Moon, Sparkles, Sun } from "lucide-react";
-import { HistoryPanel } from "./components/HistoryPanel";
 import { OutputPanel } from "./components/OutputPanel";
 import { ProductForm } from "./components/ProductForm";
+import { SidebarRail } from "./components/SidebarRail";
 import type {
   GenerateRequest,
   GroundingMetrics,
@@ -29,13 +29,16 @@ const INITIAL_FORM: GenerateRequest = {
 
 export default function App() {
   const [form, setForm] = useState<GenerateRequest>(INITIAL_FORM);
+  const [draftText, setDraftText] = useState("");
   const [presets, setPresets] = useState<PresetProduct[]>([]);
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [generated, setGenerated] = useState("");
+  const [editedText, setEditedText] = useState<string | null>(null);
   const [promptUsed, setPromptUsed] = useState("");
   const [metrics, setMetrics] = useState<GroundingMetrics | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [diffBaselineItem, setDiffBaselineItem] = useState<HistoryItem | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [darkMode, setDarkMode] = useState(false);
@@ -86,6 +89,7 @@ export default function App() {
     setError("");
     setLoading(true);
     setGenerated("");
+    setEditedText(null);
     setMetrics(null);
     setPromptUsed("");
 
@@ -174,35 +178,55 @@ export default function App() {
 
   const handleReset = () => {
     setForm(INITIAL_FORM);
+    setDraftText("");
     setActivePresetId(null);
     setGenerated("");
+    setEditedText(null);
     setMetrics(null);
     setPromptUsed("");
+    setError("");
+  };
+
+  const handleSelectPreset = (preset: PresetProduct) => {
+    setForm(preset.payload);
+    setActivePresetId(preset.id);
     setError("");
   };
 
   const handleRestoreHistory = (item: HistoryItem) => {
     setForm(item.formSnapshot);
     setGenerated(item.description);
+    setEditedText(null);
     setPromptUsed(item.promptUsed);
     setMetrics(item.metrics);
     setActivePresetId(null);
     setError("");
   };
 
+  const handleToggleDiffBaseline = (item: HistoryItem) => {
+    setDiffBaselineItem((prev) => (prev?.id === item.id ? null : item));
+  };
+
+  const activeDiffBaseline = diffBaselineItem
+    ? diffBaselineItem.description
+    : draftText;
+  const activeDiffLabel = diffBaselineItem
+    ? `Run (T=${diffBaselineItem.temperature.toFixed(1)}, ${diffBaselineItem.metrics.n_words}w)`
+    : "Baseline / Existing Draft";
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
       <header className="border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-3.5">
           <div>
             <div className="flex items-center gap-2">
               <Sparkles className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
-              <h1 className="text-lg font-semibold tracking-tight">
+              <h1 className="text-base font-semibold tracking-tight sm:text-lg">
                 Qwen3 Product Description Studio
               </h1>
             </div>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Grounded copywriting with Qwen3-4B QLoRA · Real-time Grounding X-Ray &amp; Listing Preview
+              Spec-locked copywriting · Inline Provenance X-Ray · Word-level Smart Diff
             </p>
           </div>
           <div className="flex items-center gap-2 text-xs">
@@ -213,7 +237,7 @@ export default function App() {
                 }`}
               />
               {health
-                ? `Backend: ${health.backend.toUpperCase()} (${health.model_loaded ? "Ready" : "Cold"})`
+                ? `${health.backend.toUpperCase()} (${health.model_loaded ? "Ready" : "Cold"})`
                 : "Connecting API..."}
             </span>
             <button
@@ -228,58 +252,46 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-6 py-6">
-        {presets.length > 0 && (
-          <div className="mb-5 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Test Presets:
-            </span>
-            {presets.map((p) => {
-              const isActive = activePresetId === p.id;
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => {
-                    setForm(p.payload);
-                    setActivePresetId(p.id);
-                    setError("");
-                  }}
-                  className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition ${
-                    isActive
-                      ? "border-indigo-600 bg-indigo-600 text-white"
-                      : "border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-indigo-500"
-                  }`}
-                >
-                  {p.label}
-                </button>
-              );
-            })}
+      <main className="mx-auto max-w-7xl px-5 py-5">
+        <div className="grid gap-5 lg:grid-cols-12">
+          <div className="lg:col-span-3">
+            <SidebarRail
+              presets={presets}
+              activePresetId={activePresetId}
+              history={history}
+              diffBaselineId={diffBaselineItem?.id ?? null}
+              onSelectPreset={handleSelectPreset}
+              onRestoreHistory={handleRestoreHistory}
+              onToggleDiffBaseline={handleToggleDiffBaseline}
+            />
           </div>
-        )}
 
-        <div className="grid gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-6">
+          <div className="lg:col-span-5">
             <ProductForm
               form={form}
+              draftText={draftText}
               loading={loading}
               error={error}
               onChange={updateField}
+              onDraftChange={setDraftText}
               onReset={handleReset}
               onSubmit={handleSubmit}
               onStop={handleStop}
             />
           </div>
 
-          <div className="space-y-4 lg:col-span-6">
+          <div className="lg:col-span-4">
             <OutputPanel
               form={form}
               generated={generated}
+              editedText={editedText}
+              diffBaseline={activeDiffBaseline}
+              diffBaselineLabel={activeDiffLabel}
               loading={loading}
               metrics={metrics}
               promptUsed={promptUsed}
+              onEditText={setEditedText}
             />
-            <HistoryPanel items={history} onRestore={handleRestoreHistory} />
           </div>
         </div>
       </main>
