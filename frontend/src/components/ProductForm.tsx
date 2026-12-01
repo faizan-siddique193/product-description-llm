@@ -20,6 +20,7 @@ interface ProductFormProps {
   draftText: string;
   loading: boolean;
   error: string;
+  submitLabel?: string;
   onChange: <K extends keyof GenerateRequest>(key: K, value: GenerateRequest[K]) => void;
   onDraftChange: (value: string) => void;
   onReset: () => void;
@@ -41,6 +42,7 @@ export function ProductForm({
   draftText,
   loading,
   error,
+  submitLabel = "Generate Description",
   onChange,
   onDraftChange,
   onReset,
@@ -369,7 +371,7 @@ export function ProductForm({
               </>
             ) : (
               <>
-                <Sparkles className="h-4 w-4" /> Generate Description
+                <Sparkles className="h-4 w-4" /> {submitLabel}
               </>
             )}
           </button>

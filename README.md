@@ -86,7 +86,8 @@ src/product_description_llm/
 ├── config.py          # Curation thresholds, model/dataset IDs, system prompt
 ├── cleaning.py        # Unicode/HTML normalization, boilerplate & template filtering
 ├── extractors.py      # Brand canonicalization, category & descriptive spec extraction
-├── scoring.py         # Input-only word/number grounding & 4-gram copy metrics
+├── scoring.py         # Input-only grounding, material/claim checks & attribute coverage
+├── compliance.py      # Marketplace policy, restricted-word & generic fluff linter
 ├── io.py              # Raw dataset loading & DatasetDict persistence
 ├── formatting.py      # Qwen3 ChatML formatting & tokenizer length audit
 ├── preprocessor.py    # End-to-end curation pipeline & CLI entrypoint
@@ -94,8 +95,28 @@ src/product_description_llm/
 └── notebooks/
     ├── curate_and_analyze.ipynb   # Run curation, audit leakage/plots, inspect tokens, push HF dataset
     ├── train_qwen3_qlora.ipynb    # Kaggle T4 x2 / Colab T4 QLoRA training notebook
-    └── evaluate_qwen3_qlora.ipynb # 316-row test eval + Base vs. Fine-Tuned comparison
+    ├── evaluate_qwen3_qlora.ipynb # 316-row test eval + Base vs. Fine-Tuned comparison
+    └── export_merged_gguf.ipynb   # Merge LoRA & quantize to Q4_K_M GGUF for CPU deployment
+
+backend/
+├── app.py             # FastAPI server (/api/generate, /api/audit, /api/batch/stream, SPA)
+├── engine.py          # GGUF llama-cpp + mock engine with auto-repair guardrail loop
+├── presets.py         # Curated sample SKUs from held-out test split
+└── schemas.py         # Pydantic v2 schemas for single & batch compliance auditing
+
+frontend/              # React + TypeScript + Tailwind 3-zone AI Studio UI
 ```
+
+---
+
+## Application Layer — Marketplace Compliance & Copy Gatekeeper
+
+Built around the fine-tuned model to solve real seller pain points (spec hallucinations, Amazon restricted-word suppression, and bulk supplier CSV verification):
+
+- **Post-Generation Auto-Repair Loop:** If `num_ground < 1.0`, a material/warranty claim contradicts inputs, or a policy blocker appears, the backend automatically executes a constrained zero-temperature repair pass before returning the copy.
+- **Marketplace Policy Linter:** Flags absolute/safety claims (`"100% safe"`, `"chemical-free"`), promotional spam (`"best seller"`, `"free shipping"`), warranty claims, external URLs, and generic AI fluff.
+- **Rufus / Attribute Fact Coverage:** Tracks whether `Brand`, `Part #`, `Model #`, `Material`, `Color`, and `Specs` are explicitly surfaced in the output.
+- **3-Mode Studio UI:** **Single SKU Studio** (with interactive Provenance X-Ray, inline editing, and word-level Smart Diff), **Audit Existing Listing** (`/api/audit`), and **Batch CSV Audit** (`/api/batch/stream` with Verified-Safe CSV export).
 
 ---
 

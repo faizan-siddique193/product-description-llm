@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from typing import Any
 
 import pandas as pd
 
@@ -89,3 +90,122 @@ def compute_grounding_metrics(row: pd.Series) -> pd.Series:
             "same_as_title": float(desc.lower() == row["title"].lower()),
         }
     )
+
+
+MATERIAL_VOCAB = (
+    "stainless steel",
+    "silicone",
+    "aluminum",
+    "aluminium",
+    "plastic",
+    "rubber",
+    "glass",
+    "ceramic",
+    "copper",
+    "brass",
+    "wood",
+    "acrylic",
+    "nylon",
+    "cast iron",
+)
+
+UNSUPPORTED_CLAIM_RE = re.compile(
+    r"\b(?:includes?\s+(?:free\s+)?(?:guidebook|manual|batteries|bonus|gift|accessories)|"
+    r"comes\s+with\s+(?:a\s+)?(?:free|bonus)|"
+    r"lifetime\s+warranty|"
+    r"(?:\d+[- ]year|\d+[- ]month)\s+warranty)\b",
+    re.I,
+)
+
+
+def _combined_input_text(row: dict[str, Any]) -> str:
+    specs_val = row.get("specs_text") or (
+        format_specs_text(row["specs"]) if isinstance(row.get("specs"), dict) else ""
+    )
+    return " ".join(
+        [
+            str(row.get("title", "")),
+            " ".join(row.get("features") or []),
+            str(row.get("brand", "")),
+            str(row.get("part_number", "")),
+            str(row.get("model_number", "")),
+            str(row.get("product_type", "")),
+            str(row.get("material", "")),
+            str(row.get("color", "")),
+            str(specs_val),
+        ]
+    )
+
+
+def find_ungrounded_numbers(row: dict[str, Any], description: str) -> list[str]:
+    """Return numeric tokens in description absent from the provided input fields."""
+    inp = _combined_input_text(row)
+    inp_nums = _all_numbers(inp)
+    inp_squashed = squash_alnum(inp)
+
+    missing: list[str] = []
+    for num in sorted(_all_numbers(description)):
+        if num not in inp_nums:
+            missing.append(num)
+    for code in sorted(_code_tokens(description)):
+        if squash_alnum(code) not in inp_squashed and code not in missing:
+            missing.append(code)
+    return missing
+
+
+def check_material_and_claim_consistency(
+    row: dict[str, Any], description: str
+) -> dict[str, list[str]]:
+    """Detect material mismatches or unverified accessory/warranty claims."""
+    inp_lower = _combined_input_text(row).lower()
+    desc_lower = description.lower()
+
+    material_issues: list[str] = []
+    for mat in MATERIAL_VOCAB:
+        if re.search(rf"\b{re.escape(mat)}\b", desc_lower) and not re.search(
+            rf"\b{re.escape(mat)}\b", inp_lower
+        ):
+            material_issues.append(f"Unsupported material '{mat}' not present in input specs")
+
+    claim_issues: list[str] = []
+    for match in UNSUPPORTED_CLAIM_RE.finditer(description):
+        phrase = match.group(0)
+        if phrase.lower() not in inp_lower:
+            claim_issues.append(f"Unsupported claim '{phrase}' not present in input specs")
+
+    return {"material_issues": material_issues, "claim_issues": claim_issues}
+
+
+def compute_attribute_coverage(
+    row: dict[str, Any], description: str
+) -> tuple[dict[str, bool], float]:
+    """Check which non-empty structured attributes are surfaced in the description."""
+    desc_lower = description.lower()
+    desc_words = _content_words(description)
+    desc_squashed = squash_alnum(description)
+
+    coverage: dict[str, bool] = {}
+    for key in ("brand", "part_number", "model_number", "material", "color"):
+        val = str(row.get(key, "")).strip()
+        if not val:
+            continue
+        if key in ("part_number", "model_number"):
+            coverage[key] = squash_alnum(val) in desc_squashed
+        else:
+            val_words = _content_words(val)
+            coverage[key] = val.lower() in desc_lower or (
+                bool(val_words) and val_words.issubset(desc_words)
+            )
+
+    specs_text = str(row.get("specs_text", "")).strip()
+    if specs_text:
+        spec_nums = _all_numbers(specs_text)
+        spec_words = _content_words(specs_text)
+        if spec_nums:
+            coverage["specs"] = bool(spec_nums & _all_numbers(description))
+        elif spec_words:
+            coverage["specs"] = bool(spec_words & desc_words)
+
+    ratio = sum(coverage.values()) / len(coverage) if coverage else 1.0
+    return coverage, round(ratio, 4)
+

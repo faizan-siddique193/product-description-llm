@@ -11,7 +11,10 @@ import {
   Pencil,
   RotateCcw,
   ScanSearch,
+  ShieldAlert,
+  ShieldCheck,
   ShoppingBag,
+  Wrench,
 } from "lucide-react";
 import type { GenerateRequest, GroundingMetrics } from "../types";
 import {
@@ -34,6 +37,15 @@ interface OutputPanelProps {
   promptUsed: string;
   onEditText: (text: string | null) => void;
 }
+
+const ATTR_LABELS: Record<string, string> = {
+  brand: "Brand",
+  part_number: "Part #",
+  model_number: "Model #",
+  material: "Material",
+  color: "Color",
+  specs: "Specs",
+};
 
 export function OutputPanel({
   form,
@@ -104,6 +116,8 @@ export function OutputPanel({
     temperature: form.temperature,
   })}'`;
 
+  const coverageEntries = metrics ? Object.entries(metrics.attribute_coverage) : [];
+
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -118,7 +132,7 @@ export function OutputPanel({
               key={id}
               type="button"
               onClick={() => setViewMode(id)}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 font-medium transition ${
                 viewMode === id
                   ? "bg-white text-indigo-600 shadow-xs dark:bg-slate-900 dark:text-indigo-400"
                   : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
@@ -166,9 +180,9 @@ export function OutputPanel({
       </div>
 
       {/* Main Output Canvas */}
-      <div className="mt-3 min-h-44 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-sm leading-relaxed dark:border-slate-800 dark:bg-slate-950/60">
+      <div className="mt-3 min-h-40 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-sm leading-relaxed dark:border-slate-800 dark:bg-slate-950/60">
         {!activeText ? (
-          <div className="flex h-36 items-center justify-center text-center text-xs text-slate-400">
+          <div className="flex h-32 items-center justify-center text-center text-xs text-slate-400">
             Select a sample SKU on the left or enter specs and click{" "}
             <strong className="mx-1 text-slate-600 dark:text-slate-300">Generate Description</strong>.
           </div>
@@ -176,7 +190,7 @@ export function OutputPanel({
           <div>
             <div className="mb-2 flex items-center justify-between text-[11px]">
               <span className="text-slate-400">
-                {isModified ? "Human-edited draft (groundedness X-Ray updates live)" : "AI-generated copy"}
+                {isModified ? "Human-edited draft" : "Spec-locked copy"}
               </span>
               {!loading && (
                 <div className="flex items-center gap-2">
@@ -223,7 +237,6 @@ export function OutputPanel({
           <div>
             <p className="leading-7 text-slate-800 dark:text-slate-100">
               {tokens.map((tok, i) => {
-                const interactive = tok.status !== "stopword";
                 if (tok.status === "grounded-number") {
                   return (
                     <span
@@ -272,34 +285,29 @@ export function OutputPanel({
                     </span>
                   );
                 }
-                return (
-                  <span key={i} className={interactive ? "cursor-help" : ""}>
-                    {tok.text}
-                  </span>
-                );
+                return <span key={i}>{tok.text}</span>;
               })}
             </p>
 
-            {/* Interactive Provenance Bar */}
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2.5 text-[11px] dark:border-slate-800">
               <div className="flex flex-wrap gap-3 text-slate-500 dark:text-slate-400">
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded bg-emerald-400" /> Number/Code
+                  <span className="h-2.5 w-2.5 rounded bg-emerald-400" /> Number
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded bg-indigo-300" /> Grounded Term
+                  <span className="h-2.5 w-2.5 rounded bg-indigo-300" /> Term
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded bg-amber-300" /> Novel Phrasing
+                  <span className="h-2.5 w-2.5 rounded bg-amber-300" /> Novel
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded bg-rose-400" /> Ungrounded Number
+                  <span className="h-2.5 w-2.5 rounded bg-rose-400" /> Ungrounded #
                 </span>
               </div>
               <span className="rounded bg-white px-2 py-0.5 font-medium text-slate-700 shadow-2xs dark:bg-slate-900 dark:text-slate-200">
                 {activeToken
                   ? `"${activeToken.text.trim()}" → ${activeToken.source}`
-                  : "Hover any highlighted term to inspect provenance"}
+                  : "Hover any highlighted term"}
               </span>
             </div>
           </div>
@@ -307,8 +315,8 @@ export function OutputPanel({
           <div>
             {!diffBaseline.trim() ? (
               <p className="py-6 text-center text-xs text-slate-400">
-                Click <strong>Diff</strong> on a past session run on the left, or paste an{" "}
-                <strong>Existing Copy</strong> in the form to see word-level changes.
+                Click <strong>Diff</strong> on a past session run on the left, or paste{" "}
+                <strong>Baseline Copy</strong> in the form to view word-level diffs.
               </p>
             ) : (
               <div>
@@ -356,7 +364,6 @@ export function OutputPanel({
             )}
           </div>
         ) : (
-          /* E-Commerce Listing Preview */
           <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
             <div className="flex flex-wrap items-center gap-2 text-[11px]">
               {form.brand && (
@@ -393,27 +400,48 @@ export function OutputPanel({
         )}
       </div>
 
-      {/* Live Guardrail Metrics */}
+      {/* Gatekeeper Audit Panel */}
       {metrics && (
         <div className="mt-4 space-y-3">
+          {/* Auto-repair notice */}
+          {metrics.repair_applied && (
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-900 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200">
+              <div className="flex items-center gap-1.5 font-semibold">
+                <Wrench className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                Auto-Repaired Before Delivery
+              </div>
+              {metrics.repaired_issues.length > 0 && (
+                <p className="mt-1 text-[11px] text-indigo-700 dark:text-indigo-300">
+                  Resolved: {metrics.repaired_issues.join(" · ")}
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Overall Verdict */}
           <div
-            className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium ${
-              metrics.grounding_passed
+            className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-medium ${
+              metrics.verdict === "VERIFIED_SAFE"
                 ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300"
                 : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-300"
             }`}
           >
-            {metrics.grounding_passed ? (
-              <>
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                Grounding Guardrail Passed — numbers &amp; product claims verified against inputs
-              </>
-            ) : (
-              <>
-                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
-                Grounding Warning — output contains numbers or terms absent from inputs
-              </>
-            )}
+            <span className="inline-flex items-center gap-1.5">
+              {metrics.verdict === "VERIFIED_SAFE" ? (
+                <>
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
+                  Gatekeeper Verdict: VERIFIED SAFE
+                </>
+              ) : (
+                <>
+                  <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600" />
+                  Gatekeeper Verdict: NEEDS REVIEW
+                </>
+              )}
+            </span>
+            <span className="text-[11px] opacity-80">
+              {metrics.compliance_passed ? "Policy OK" : "Policy Blocker"}
+            </span>
           </div>
 
           <div className="grid grid-cols-3 gap-2.5">
@@ -436,6 +464,64 @@ export function OutputPanel({
               tone="amber"
             />
           </div>
+
+          {/* Rufus / Attribute Coverage Checklist */}
+          {coverageEntries.length > 0 && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/40">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-200">
+                <span>Rufus / Attribute Fact Coverage</span>
+                <span>{Math.round(metrics.coverage_ratio * 100)}%</span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {coverageEntries.map(([key, ok]) => (
+                  <span
+                    key={key}
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                      ok
+                        ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                        : "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                    }`}
+                  >
+                    {ok ? (
+                      <CheckCircle2 className="h-3 w-3" />
+                    ) : (
+                      <AlertTriangle className="h-3 w-3" />
+                    )}
+                    {ATTR_LABELS[key] ?? key}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Policy / Material / Claim Linter Findings */}
+          {(metrics.violations.length > 0 ||
+            metrics.material_issues.length > 0 ||
+            metrics.claim_issues.length > 0) && (
+            <div className="space-y-1.5 rounded-xl border border-rose-200 bg-rose-50/70 p-3 text-xs dark:border-rose-900 dark:bg-rose-950/30">
+              <div className="font-semibold text-rose-800 dark:text-rose-300">
+                Compliance &amp; Spec Alerts
+              </div>
+              {metrics.violations.map((v, idx) => (
+                <div key={idx} className="text-[11px] text-rose-700 dark:text-rose-200">
+                  <span className="mr-1 rounded bg-rose-200 px-1 py-0.5 font-semibold uppercase text-rose-900 dark:bg-rose-900 dark:text-rose-100">
+                    {v.severity}
+                  </span>
+                  <strong>&ldquo;{v.phrase}&rdquo;</strong> ({v.category}) — {v.reason}
+                </div>
+              ))}
+              {metrics.material_issues.map((m, idx) => (
+                <div key={`m-${idx}`} className="text-[11px] text-rose-700 dark:text-rose-200">
+                  • {m}
+                </div>
+              ))}
+              {metrics.claim_issues.map((c, idx) => (
+                <div key={`c-${idx}`} className="text-[11px] text-rose-700 dark:text-rose-200">
+                  • {c}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
