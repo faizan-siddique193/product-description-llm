@@ -324,7 +324,7 @@ export default function App() {
           <BatchPanel />
         ) : (
           <div className="grid gap-5 lg:grid-cols-12">
-            <div className="lg:col-span-3">
+            <div className="min-w-0 lg:col-span-3">
               <SidebarRail
                 presets={presets}
                 activePresetId={activePresetId}
@@ -336,7 +336,7 @@ export default function App() {
               />
             </div>
 
-            <div className="space-y-4 lg:col-span-5">
+            <div className="min-w-0 space-y-4 lg:col-span-5">
               {mode === "audit" && (
                 <div className="rounded-2xl border border-indigo-200 bg-white p-4 shadow-xs dark:border-indigo-900 dark:bg-slate-900">
                   <div className="flex items-center justify-between">
@@ -387,7 +387,7 @@ export default function App() {
               />
             </div>
 
-            <div className="lg:col-span-4">
+            <div className="min-w-0 lg:col-span-4">
               <OutputPanel
                 form={form}
                 generated={generated}

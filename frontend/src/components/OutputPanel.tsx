@@ -180,7 +180,7 @@ export function OutputPanel({
       </div>
 
       {/* Main Output Canvas */}
-      <div className="mt-3 min-h-40 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-sm leading-relaxed dark:border-slate-800 dark:bg-slate-950/60">
+      <div className="mt-3 min-h-40 overflow-hidden break-words rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-sm leading-relaxed dark:border-slate-800 dark:bg-slate-950/60">
         {!activeText ? (
           <div className="flex h-32 items-center justify-center text-center text-xs text-slate-400">
             Select a sample SKU on the left or enter specs and click{" "}
@@ -331,13 +331,13 @@ export function OutputPanel({
                     </span>
                   </span>
                 </div>
-                <p className="leading-7 text-slate-800 dark:text-slate-100">
+                <div className="flex flex-wrap items-baseline gap-x-1 gap-y-1.5 text-slate-800 dark:text-slate-100">
                   {diffChunks.map((c, idx) => {
                     if (c.kind === "added") {
                       return (
                         <span
                           key={idx}
-                          className="mr-1 rounded bg-emerald-100 px-1 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                          className="break-words rounded bg-emerald-100 px-1 py-0.5 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
                         >
                           {c.text}
                         </span>
@@ -347,19 +347,19 @@ export function OutputPanel({
                       return (
                         <span
                           key={idx}
-                          className="mr-1 rounded bg-rose-100 px-1 text-rose-700 line-through dark:bg-rose-950 dark:text-rose-300"
+                          className="break-words rounded bg-rose-100 px-1 py-0.5 text-rose-700 line-through dark:bg-rose-950 dark:text-rose-300"
                         >
                           {c.text}
                         </span>
                       );
                     }
                     return (
-                      <span key={idx} className="mr-1">
+                      <span key={idx} className="break-words">
                         {c.text}
                       </span>
                     );
                   })}
-                </p>
+                </div>
               </div>
             )}
           </div>
