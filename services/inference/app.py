@@ -56,17 +56,14 @@ def _load_model_and_tokenizer() -> tuple[Any, Any]:
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
-    model_kwargs: dict[str, Any] = {"dtype": dtype}
-    if not LOCAL_CPU_MODE:
-        model_kwargs["device_map"] = "auto"
+    model_kwargs: dict[str, Any] = {"dtype": dtype, "low_cpu_mem_usage": True}
 
     model = AutoModelForCausalLM.from_pretrained(MODEL_ID, **model_kwargs)
     if ADAPTER_ID:
         from peft import PeftModel
 
         model = PeftModel.from_pretrained(model, ADAPTER_ID)
-    if LOCAL_CPU_MODE:
-        model = cast(Any, model).to("cpu")
+    model = cast(Any, model).to("cpu")
     model.eval()
 
     _MODEL = model
@@ -134,6 +131,9 @@ def generate_batch(
 
     try:
         prompts = build_prompt_texts(items, tokenizer)
+        target_device = torch.device("cpu") if LOCAL_CPU_MODE else torch.device("cuda")
+        if getattr(model, "device", torch.device("cpu")) != target_device:
+            model = cast(Any, model).to(target_device)
         encoded = tokenizer(
             prompts,
             return_tensors="pt",
@@ -141,7 +141,6 @@ def generate_batch(
             truncation=True,
             max_length=MAX_INPUT_LENGTH,
         )
-        target_device = torch.device("cpu") if LOCAL_CPU_MODE else model.device
         inputs = cast(Any, encoded).to(target_device)
         prompt_len = int(inputs["input_ids"].shape[1])
 
@@ -195,4 +194,6 @@ demo = build_demo() if gr is not None else None
 if __name__ == "__main__":
     if demo is None:
         raise RuntimeError("gradio must be installed to launch services/inference/app.py")
+    if not LOCAL_CPU_MODE:
+        _load_model_and_tokenizer()
     demo.queue(max_size=16).launch()
