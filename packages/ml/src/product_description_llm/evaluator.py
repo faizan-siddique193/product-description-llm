@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import re
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import pandas as pd
 import torch
-from peft import PeftModel
-from tqdm.auto import tqdm
-from transformers import AutoModelForCausalLM, BitsAndBytesConfig, PreTrainedTokenizerBase
 
 from product_description_llm.config import DEFAULT_MODEL_ID
 from product_description_llm.formatting import render_chat_example
 from product_description_llm.scoring import compute_grounding_metrics
+
+if TYPE_CHECKING:
+    from peft import PeftModel
+    from transformers import PreTrainedTokenizerBase
 
 DEFAULT_ADAPTER_REPO = "EngFaizan/qwen3-4b-amazon-appliances-qlora"
 
@@ -75,6 +76,9 @@ def load_finetuned_model(
     adapter_id_or_path: str = DEFAULT_ADAPTER_REPO,
 ) -> PeftModel:
     """Load 4-bit base Qwen3 model in float16 and attach the fine-tuned LoRA adapter."""
+    from peft import PeftModel
+    from transformers import AutoModelForCausalLM, BitsAndBytesConfig
+
     bnb_config = BitsAndBytesConfig(
         load_in_4bit=True,
         bnb_4bit_quant_type="nf4",
@@ -119,6 +123,8 @@ def generate_batch_predictions(
         gen_kwargs["top_p"] = top_p
 
     try:
+        from tqdm.auto import tqdm
+
         for start in tqdm(range(0, len(rows), batch_size), desc="Generating"):
             batch_rows = rows[start : start + batch_size]
             prompts = [
