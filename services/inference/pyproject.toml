@@ -1,0 +1,16 @@
+[project]
+name = "groundwork-inference"
+version = "0.1.0"
+description = "Groundwork Gradio ZeroGPU Space and local CPU test service."
+requires-python = ">=3.12"
+dependencies = [
+    "accelerate>=1.0.0",
+    "gradio>=5.0.0",
+    "huggingface_hub>=0.26.0",
+    "product-description-llm",
+    "torch>=2.4.0",
+    "transformers>=4.51.0",
+]
+
+[tool.uv.sources]
+product-description-llm = { workspace = true }

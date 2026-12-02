@@ -1,0 +1,17 @@
+[project]
+name = "groundwork-eval"
+version = "0.1.0"
+description = "Model merging, GGUF conversion, and 316-product regression evaluation scripts."
+requires-python = ">=3.12"
+dependencies = [
+    "datasets>=3.0.0",
+    "huggingface_hub>=0.26.0",
+    "pandas>=2.2.0",
+    "peft>=0.14.0",
+    "product-description-llm[ml]",
+    "torch>=2.4.0",
+    "transformers>=4.51.0",
+]
+
+[tool.uv.sources]
+product-description-llm = { workspace = true }

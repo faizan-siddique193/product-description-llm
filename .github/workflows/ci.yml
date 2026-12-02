@@ -2,36 +2,45 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   pull_request:
-    branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
-  backend-tests:
+  python-checks:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install backend test dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install fastapi uvicorn python-multipart pydantic huggingface_hub pandas numpy datasets transformers peft tqdm pytest httpx
-      - name: Run pytest
-        run: pytest -v
+    env:
+      LOCAL_CPU_MODE: "1"
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
 
-  frontend-build:
-    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
         with:
-          node-version: "22"
-          cache: "npm"
-          cache-dependency-path: frontend/package-lock.json
-      - name: Install and build frontend
-        working-directory: frontend
+          enable-cache: true
+
+      - name: Install Python 3.12
+        run: uv python install 3.12
+
+      - name: Install workspace packages and offline CI test dependencies
         run: |
-          npm install
-          npm run build
+          uv venv --python 3.12
+          uv pip install --index-url https://download.pytorch.org/whl/cpu torch
+          uv pip install -e packages/ml --no-deps
+          uv pip install pandas scikit-learn numpy pydantic transformers tokenizers ruff pyright pytest httpx
+
+      - name: Run ruff
+        run: .venv/bin/ruff check .
+
+      - name: Run pyright
+        run: .venv/bin/pyright
+
+      - name: Run pytest (offline)
+        run: .venv/bin/pytest -v
