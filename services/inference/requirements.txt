@@ -1,0 +1,10 @@
+# Pinned runtime dependencies for the Hugging Face ZeroGPU Space.
+# Pin packages/ml to a specific commit SHA before deploying.
+gradio==5.23.3
+huggingface-hub==2.4.0
+torch==2.15.0
+transformers==5.24.1
+accelerate==1.16.0
+peft==0.22.0
+tokenizers==0.23.3
+product-description-llm @ git+https://github.com/faizan-siddique193/product-description-llm.git@main#subdirectory=packages/ml

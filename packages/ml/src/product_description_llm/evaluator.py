@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, cast
 
 import pandas as pd
 import torch
@@ -55,7 +55,7 @@ def score_generated_description(row: dict[str, Any], generated: str) -> dict[str
             "specs": {"specs": row.get("specs_text", "")},
         }
     )
-    metrics = compute_grounding_metrics(scored_row)
+    metrics = cast(dict[str, Any], compute_grounding_metrics(scored_row).to_dict())
     return {
         "parent_asin": row["parent_asin"],
         "brand": row.get("brand", ""),
@@ -125,12 +125,15 @@ def generate_batch_predictions(
                 render_chat_example(r, tokenizer, add_generation_prompt=True)
                 for r in batch_rows
             ]
-            inputs = tokenizer(prompts, return_tensors="pt", padding=True).to(model.device)
-            prompt_len = inputs["input_ids"].shape[1]
+            inputs = cast(Any, tokenizer(prompts, return_tensors="pt", padding=True)).to(
+                model.device
+            )
+            prompt_len = int(inputs["input_ids"].shape[1])
             with torch.no_grad():
                 gen_ids = model.generate(**inputs, **gen_kwargs)
             for seq in gen_ids:
-                text = tokenizer.decode(seq[prompt_len:], skip_special_tokens=True).strip()
+                token_ids = cast(list[int], seq[prompt_len:].tolist())
+                text = str(tokenizer.decode(token_ids, skip_special_tokens=True)).strip()
                 outputs.append(text)
     finally:
         tokenizer.padding_side = orig_padding_side
@@ -168,13 +171,14 @@ def evaluate_split(
 
 def summarize_metrics(df: pd.DataFrame, label: str) -> dict[str, Any]:
     """Compute aggregate summary statistics for an evaluation DataFrame."""
+    df_any = cast(Any, df)
     return {
         "run": label,
         "samples": int(len(df)),
-        "mean_words": round(float(df["n_words"].mean()), 1),
-        "mean_word_ground": round(float(df["word_ground"].mean()), 4),
-        "mean_num_ground": round(float(df["num_ground"].mean()), 4),
-        "pct_perfect_num_ground": round(float((df["num_ground"] == 1.0).mean() * 100), 1),
-        "mean_copy_ratio": round(float(df["copy_ratio"].mean()), 4),
-        "mean_rouge_l": round(float(df["rouge_l"].mean()), 4),
+        "mean_words": round(float(df_any["n_words"].mean()), 1),
+        "mean_word_ground": round(float(df_any["word_ground"].mean()), 4),
+        "mean_num_ground": round(float(df_any["num_ground"].mean()), 4),
+        "pct_perfect_num_ground": round(float((df_any["num_ground"] == 1.0).mean() * 100), 1),
+        "mean_copy_ratio": round(float(df_any["copy_ratio"].mean()), 4),
+        "mean_rouge_l": round(float(df_any["rouge_l"].mean()), 4),
     }
