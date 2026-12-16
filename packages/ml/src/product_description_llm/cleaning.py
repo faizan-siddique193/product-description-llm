@@ -56,7 +56,10 @@ BOILERPLATE_PATTERNS: list[str] = [
     r"independent of the original",
     r"these trademarks and part numbers are used only",
     # Warranty, shipping, customer service & promo spam
-    r"\b(?:warranty|guarantee|money back|satisfaction guaranteed|customer service|contact us|click here|buy now)\b",
+    (
+        r"\b(?:warranty|guarantee|money back|satisfaction guaranteed|"
+        r"customer service|contact us|click here|buy now)\b"
+    ),
     r"we are committed to providing",
     r"fast,?\s*free shipping",
     r"send us a message",

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import re
-from typing import Any
+from collections.abc import Mapping
+from typing import Any, cast
 
 import pandas as pd
 
@@ -11,7 +12,8 @@ from product_description_llm.cleaning import squash_alnum
 from product_description_llm.extractors import format_specs_text
 
 STOPWORDS = set(
-    "the a an and or of for to in on with is are this that your you it its be as by at from can".split()
+    "the a an and or of for to in on with is are this that your you it its be as by at from can"
+    .split()
 )
 
 
@@ -38,21 +40,24 @@ def _ngrams(text: str, n: int = 4) -> set[tuple[str, ...]]:
 
 def compute_grounding_metrics(row: pd.Series) -> pd.Series:
     """Score description grounding strictly against the saved model input columns."""
-    specs_text = format_specs_text(row["specs"])
+    raw = cast(Mapping[str, Any], row)
+    specs_text = format_specs_text(cast(dict[str, str], raw["specs"]))
+    title = str(raw["title"])
+    features = [str(feat) for feat in cast(list[Any], raw["features"])]
     input_text = " ".join(
         [
-            row["title"],
-            " ".join(row["features"]),
-            row["brand"],
-            row["part_number"],
-            row["model_number"],
-            row["product_type"],
-            row["material"],
-            row["color"],
+            title,
+            " ".join(features),
+            str(raw["brand"]),
+            str(raw["part_number"]),
+            str(raw["model_number"]),
+            str(raw["product_type"]),
+            str(raw["material"]),
+            str(raw["color"]),
             specs_text,
         ]
     )
-    desc = row["description"]
+    desc = str(raw["description"])
     tokens = desc.split()
     n_words = float(len(tokens))
 
@@ -87,7 +92,7 @@ def compute_grounding_metrics(row: pd.Series) -> pd.Series:
             "copy_ratio": copy_ratio,
             "num_ratio": num_ratio,
             "non_ascii": non_ascii,
-            "same_as_title": float(desc.lower() == row["title"].lower()),
+            "same_as_title": float(desc.lower() == title.lower()),
         }
     )
 
@@ -208,4 +213,72 @@ def compute_attribute_coverage(
 
     ratio = sum(coverage.values()) / len(coverage) if coverage else 1.0
     return coverage, round(ratio, 4)
+
+
+_HTML_OR_MD_RE = re.compile(r"(?:<[^>]+>|^\s{0,3}(?:#{1,6}\s|[-*+]\s|```)|\*\*[^*]+\*\*)", re.M)
+
+
+def verify_description(row: dict[str, Any], description: str) -> dict[str, Any]:
+    """Evaluate V1-V4 verification rules and return verdict plus structured reasons."""
+    text = str(description or "").strip()
+    ungrounded_numbers = find_ungrounded_numbers(row, text)
+
+    specs_obj = (
+        row["specs"]
+        if isinstance(row.get("specs"), dict)
+        else {"specs": str(row.get("specs_text", ""))}
+    )
+    metrics_dict = cast(
+        dict[str, Any],
+        compute_grounding_metrics(
+            pd.Series(
+                {
+                    "title": str(row.get("title", "")),
+                    "features": list(row.get("features") or []),
+                    "brand": str(row.get("brand", "")),
+                    "part_number": str(row.get("part_number", "")),
+                    "model_number": str(row.get("model_number", "")),
+                    "product_type": str(row.get("product_type", "")),
+                    "material": str(row.get("material", "")),
+                    "color": str(row.get("color", "")),
+                    "specs": specs_obj,
+                    "description": text,
+                }
+            )
+        ).to_dict(),
+    )
+    word_ground = float(metrics_dict["word_ground"])
+    num_ground = float(metrics_dict["num_ground"])
+    copy_ratio = float(metrics_dict["copy_ratio"])
+    n_words = int(metrics_dict["n_words"])
+
+    reasons: list[str] = []
+    verdict = "verified"
+
+    if ungrounded_numbers:
+        verdict = "blocked"
+        reasons.append(f"V1 ungrounded numbers/codes: {', '.join(ungrounded_numbers)}")
+    if word_ground < 0.85:
+        if verdict == "verified":
+            verdict = "review"
+        reasons.append(f"V2 word_ground {word_ground:.2f} < 0.85")
+    if n_words < 25 or n_words > 180:
+        if verdict == "verified":
+            verdict = "review"
+        reasons.append(f"V3 word count {n_words} outside 25-180")
+    if "\n" in text or bool(_HTML_OR_MD_RE.search(text)):
+        if verdict == "verified":
+            verdict = "review"
+        reasons.append("V4 must be a single plain-text paragraph without Markdown or HTML")
+
+    return {
+        "verdict": verdict,
+        "reasons": reasons,
+        "ungrounded_numbers": ungrounded_numbers,
+        "word_ground": round(word_ground, 4),
+        "num_ground": round(num_ground, 4),
+        "copy_ratio": round(copy_ratio, 4),
+        "n_words": n_words,
+    }
+
 

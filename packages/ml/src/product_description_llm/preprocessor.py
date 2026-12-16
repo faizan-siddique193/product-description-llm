@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pandas as pd
 from datasets import Dataset
@@ -75,7 +75,10 @@ def curate_dataframe(
     pool = pd.concat([pool, metrics], axis=1)
 
     rules = [
-        ("has_real_words", lambda p: p["description"].str.count(r"[A-Za-z]{3,}") >= cfg.min_alpha_words),
+        (
+            "has_real_words",
+            lambda p: p["description"].str.count(r"[A-Za-z]{3,}") >= cfg.min_alpha_words,
+        ),
         ("mostly_ascii", lambda p: p["non_ascii"] <= cfg.max_non_ascii_ratio),
         ("not_number_dump", lambda p: p["num_ratio"] <= cfg.max_num_ratio),
         ("not_title_echo", lambda p: p["same_as_title"] == 0),
@@ -84,14 +87,16 @@ def curate_dataframe(
         ("not_verbatim_copy", lambda p: p["copy_ratio"] <= cfg.max_copy_ratio),
     ]
     for name, rule_fn in rules:
-        pool = pool[rule_fn(pool)]
+        pool = cast(pd.DataFrame, pool[rule_fn(pool)])
         stats[f"after_{name}"] = len(pool)
 
     # Stage 3: quality-ranked deduplication on normalized description & title
     pool = pool.copy()
-    pool["desc_key"] = pool["description"].map(squash_alnum)
-    pool["title_key"] = pool["title"].map(squash_alnum)
-    pool["brand_prefix_key"] = pool["brand"].str.lower() + "::" + pool["desc_key"].str[:80]
+    pool["desc_key"] = cast(pd.Series, pool["description"]).map(squash_alnum)
+    pool["title_key"] = cast(pd.Series, pool["title"]).map(squash_alnum)
+    brand_s = cast(pd.Series, pool["brand"]).str.lower()
+    desc_prefix = cast(pd.Series, pool["desc_key"]).str[:80]
+    pool["brand_prefix_key"] = brand_s + "::" + desc_prefix
     pool["quality_score"] = (
         pool["word_ground"]
         + 0.15 * (pool["product_type"] != "").astype(float)
@@ -99,7 +104,8 @@ def curate_dataframe(
         - 0.30 * pool["copy_ratio"]
     )
     pool = (
-        pool.sort_values("quality_score", ascending=False)
+        cast(Any, pool)
+        .sort_values("quality_score", ascending=False)
         .drop_duplicates("desc_key")
         .drop_duplicates("title_key")
         .drop_duplicates("brand_prefix_key")
@@ -107,7 +113,7 @@ def curate_dataframe(
     stats["after_deduplication"] = len(pool)
 
     # Stage 4: cap per brand & enforce target dataset ceiling
-    pool = pool.groupby("brand", group_keys=False).head(cfg.max_per_brand)
+    pool = cast(pd.DataFrame, pool.groupby("brand", group_keys=False).head(cfg.max_per_brand))
     stats["after_brand_cap"] = len(pool)
 
     if len(pool) > cfg.target_max_rows:
@@ -131,7 +137,8 @@ def split_curated_dataframe(
 
     val_rel = cfg.val_fraction / (1.0 - cfg.test_fraction)
     gss_val = GroupShuffleSplit(n_splits=1, test_size=val_rel, random_state=cfg.seed)
-    train_idx, val_idx = next(gss_val.split(train_val, groups=train_val["desc_key"].astype("string")))
+    train_val_groups = train_val["desc_key"].astype("string")
+    train_idx, val_idx = next(gss_val.split(train_val, groups=train_val_groups))
 
     return {
         "train": train_val.iloc[train_idx].reset_index(drop=True),
@@ -153,15 +160,21 @@ def run_curation(
     return {
         "stats": stats,
         "split_sizes": {k: len(v) for k, v in splits.items()},
-        "unique_brands": int(pool["brand"].nunique()),
+        "unique_brands": int(cast(pd.Series, pool["brand"]).nunique()),
         "hf_dir": str(hf_dir),
     }
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Curate Amazon Appliances 2023 data for Qwen QLoRA.")
+    parser = argparse.ArgumentParser(
+        description="Curate Amazon Appliances 2023 data for Qwen QLoRA."
+    )
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_DATA_DIR)
-    parser.add_argument("--local-only", action="store_true", help="Use cached HF Hub parquet without network.")
+    parser.add_argument(
+        "--local-only",
+        action="store_true",
+        help="Use cached HF Hub parquet without network.",
+    )
     parser.add_argument("--max-per-brand", type=int, default=45)
     parser.add_argument("--target-max-rows", type=int, default=4500)
     args = parser.parse_args()

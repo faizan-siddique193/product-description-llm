@@ -1,0 +1,11 @@
+{
+  "name": "web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Groundwork web workspace stub (Phase 1 Next.js App Router target)",
+  "scripts": {
+    "dev": "echo \"Phase 1 web app not scaffolded yet\"",
+    "lint": "echo \"Phase 1 web lint placeholder\"",
+    "test": "echo \"Phase 1 web test placeholder\""
+  }
+}

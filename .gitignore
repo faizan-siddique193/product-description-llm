@@ -1,32 +1,33 @@
-
 # Python
 __pycache__/
 *.py[cod]
-.ipynb_checkpoints/
-
-# Virtual environments
-venv/
+.pytest_cache/
+.ruff_cache/
 .venv/
+venv/
+dist/
+build/
+*.egg-info/
+
+# Node / pnpm
+node_modules/
+.next/
+.pnpm-store/
 
 # Secrets
 .env
 .env.*
+!.env.example
 *.pem
 
-# Large datasets
+# Large datasets and local model files
 data/raw/*
 data/processed/*
-src/product_description_llm/data/
-
-# Model checkpoints
-outputs/*
+packages/ml/src/product_description_llm/data/
+*.gguf
+*.bin
+*.safetensors
+outputs/
 checkpoints/
-
-# Logs
 logs/
 wandb/
-
-# Frontend & tests
-frontend/node_modules/
-frontend/dist/
-.pytest_cache/

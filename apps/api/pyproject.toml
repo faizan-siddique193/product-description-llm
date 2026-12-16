@@ -1,0 +1,21 @@
+[project]
+name = "groundwork-api"
+version = "0.1.0"
+description = "Groundwork stateless FastAPI backend (Phase 0 scaffold and prompt parity tests)."
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115.0",
+    "httpx>=0.27.0",
+    "product-description-llm",
+    "pydantic>=2.9.0",
+]
+
+[tool.uv.sources]
+product-description-llm = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]

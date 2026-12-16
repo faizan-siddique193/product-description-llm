@@ -95,7 +95,8 @@ def extract_product_fields(details: dict[str, Any], store: Any) -> dict[str, Any
                     return val
         return ""
 
-    brand = canonical_brand(first_valid("Brand", "Brand Name", "Manufacturer") or normalize_text(store))
+    raw_brand = first_valid("Brand", "Brand Name", "Manufacturer") or normalize_text(store)
+    brand = canonical_brand(raw_brand)
     part_number = first_valid("Part Number")
     if not (any(ch.isdigit() for ch in part_number) and len(part_number) <= 30):
         part_number = ""
