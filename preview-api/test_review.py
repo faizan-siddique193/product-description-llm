@@ -1,9 +1,8 @@
 import os
 import unittest
 
-from fastapi.testclient import TestClient
-
 from app import app, contains_part
+from fastapi.testclient import TestClient
 
 
 class ReviewTest(unittest.TestCase):
