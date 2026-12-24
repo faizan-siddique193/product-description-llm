@@ -25,7 +25,10 @@ PRODUCTS = {
     },
 }
 SAVED = {
-    "filter": "Northline Refrigerator Water Filter WF-007B is a 200-gallon capacity filter that fits model RF-410.",
+    "filter": (
+        "Northline Refrigerator Water Filter WF-007B is a 200-gallon capacity filter "
+        "that fits model RF-410."
+    ),
     "rack": "This stainless steel oven rack is 18 inches wide and fits model OV-200.",
 }
 
@@ -55,7 +58,8 @@ def signature(payload, secret):
 
 
 def sign_draft(sample, draft, secret):
-    payload = urlsafe_b64encode(json.dumps([sample, draft, int(time.time()) + 900]).encode()).decode()
+    encoded = json.dumps([sample, draft, int(time.time()) + 900]).encode()
+    payload = urlsafe_b64encode(encoded).decode()
     return payload + "." + signature(payload, secret)
 
 
