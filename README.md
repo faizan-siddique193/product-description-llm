@@ -1,4 +1,4 @@
-# Groundwork
+# Product Description LLM
 
 Verified product copy for appliance parts catalogs. Groundwork wraps a fine-tuned `Qwen/Qwen3-4B-Instruct-2507` QLoRA adapter (`EngFaizan/qwen3-4b-amazon-appliances-qlora`) with deterministic numeric/term verification, a keyboard-driven review workflow, and gated catalog export.
 
