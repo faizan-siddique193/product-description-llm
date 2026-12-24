@@ -34,7 +34,7 @@ jobs:
           uv venv --python 3.12
           uv pip install --index-url https://download.pytorch.org/whl/cpu torch
           uv pip install -e packages/ml --no-deps
-          uv pip install pandas scikit-learn numpy pydantic transformers tokenizers ruff pyright pytest httpx
+          uv pip install pandas scikit-learn numpy pydantic transformers tokenizers ruff pyright pytest httpx fastapi
 
       - name: Run ruff
         run: .venv/bin/ruff check .
